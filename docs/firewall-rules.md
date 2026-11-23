@@ -6,7 +6,7 @@ WAN is a simulated internet and is treated as real (policy P-UPL-01). In pfSense
 | ------ | ----------------------------------------- | ---------------------------------------------- | ---------------------------------------------- |
 | WAN    | 203.0.113.0/24 (simulated internet)       | OPT3 "INTERNET", 203.0.113.1                   | kali 203.0.113.50                              |
 | DMZ    | 10.10.10.0/24                             | em2, 10.10.10.1                                | web01 10.10.10.10                              |
-| LAN    | 10.10.20.0/24                             | em1, 10.10.20.1                                | dc01 10.10.20.10, ws01 (DHCP, to confirm)     |
+| LAN    | 10.10.20.0/24                             | em1, 10.10.20.1                                | dc01 10.10.20.10, ws01 10.10.20.50 (DHCP static mapping) |
 | MGMT   | 10.10.30.0/24                             | em3, 10.10.30.1                                | siem01 10.10.30.10                             |
 | VPN    | 10.10.40.0/24 (OpenVPN tunnel)            | 10.10.40.1                                     | Remote clients                                 |
 | UPLINK | 192.168.1.0/24 (VMnet8 NAT), maintenance only | em0 "UPLINK", 192.168.1.10, gateway 192.168.1.2 | None                                           |
@@ -20,6 +20,7 @@ Rules refer to these aliases by name.
 | web01       | Host    | 10.10.10.10                               | Web server                          |
 | dc01        | Host    | 10.10.20.10                               | Domain controller                   |
 | siem01      | Host    | 10.10.30.10                               | SIEM (Wazuh manager)                |
+| ws01        | Host    | 10.10.20.50                               | Admin workstation                   |
 | RFC1918     | Network | 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 | "Not internal" destinations         |
 | Web_Ports   | Port    | 80, 443                                   | HTTP and HTTPS                      |
 | Wazuh_Agent | Port    | 1514                                      | Agent event traffic                 |
@@ -44,6 +45,7 @@ Non-default settings the rule set depends on.
 | LAN default allow rules        | Disabled, kept for rollback                | Replaced by section 6                                               |
 | Anti-lockout rule              | Disabled once VPN admin works              | P-ADM-01                                                            |
 | Default block rule logging     | On                                         | P-LOG-02                                                            |
+| DNS Resolver: DNSSEC           | Off (forwarding mode to 8.8.8.8, 1.1.1.1)  | See section 11                                                      |
 | IPv6                           | Not used; no IPv6 pass rules               | Reduces attack surface                                              |
 
 ## 4. NAT
@@ -70,17 +72,17 @@ UPLINK has no pass rules, so the default deny blocks all inbound traffic (P-UPL-
 
 ## 6. LAN rules
 
-Rule 7 blocks all internal destinations, so rule 8 only reaches the internet. Rule 2a is temporary (exception E-01).
+Rule 7 blocks all internal destinations, so rule 8 only reaches the internet. LAN clients get DNS from dc01, which forwards to fw01 (rule 2).
 
 | #   | Action | Proto   | Source      | Destination | Port        | Log | Policy   | Description                              |
 | --- | ------ | ------- | ----------- | ----------- | ----------- | --- | -------- | ---------------------------------------- |
 | 1   | Pass   | TCP     | LAN subnets | LAN address | 443, 80     | No  | P-ADM-01 | Anti-lockout (temporary, system rule)    |
 | 2   | Pass   | TCP/UDP | dc01        | LAN address | 53          | No  | P-LAN-04 | DNS forwarding from DC                   |
-| 2a  | Pass   | TCP/UDP | LAN subnets | LAN address | 53          | No  | E-01     | Client DNS until dc01 is promoted        |
 | 3   | Pass   | UDP     | dc01        | LAN address | 123         | No  | P-LAN-04 | NTP from DC                              |
 | 4   | Pass   | TCP     | LAN subnets | web01       | Web_Ports   | No  | P-LAN-02 | Company website (via NAT reflection)     |
-| 5   | Pass   | TCP     | dc01        | siem01      | Wazuh_Agent | No  | P-LAN-03 | SIEM agent                               |
-| 6   | Pass   | TCP     | dc01        | siem01      | Wazuh_Enrol | No  | P-LAN-03 | Agent enrolment (disable after)          |
+| 5   | Pass   | TCP     | LAN subnets | siem01      | Wazuh_Agent | No  | P-LAN-03 | SIEM agent                               |
+| 6   | Pass   | TCP     | LAN subnets | siem01      | Wazuh_Enrol | No  | P-LAN-03 | Agent enrolment (disabled 23 Nov 2026)   |
+| 6a  | Pass   | TCP     | ws01        | siem01      | 443         | Yes | P-LAN-05 | Wazuh dashboard from admin workstation   |
 | 7   | Block  | Any     | LAN subnets | RFC1918     | Any         | Yes | P-LAN-01 | Block all other internal traffic         |
 | 8   | Pass   | Any     | LAN subnets | Any         | Any         | No  | P-LAN-01 | Internet access                          |
 
@@ -91,7 +93,7 @@ Rule 7 blocks all internal destinations, so rule 8 only reaches the internet. Ru
 | 1   | Pass   | TCP/UDP | web01   | DMZ address | 53          | No  | P-DMZ-04 | DNS                                             |
 | 2   | Pass   | UDP     | web01   | DMZ address | 123         | No  | P-DMZ-04 | NTP                                             |
 | 3   | Pass   | TCP     | web01   | siem01      | Wazuh_Agent | No  | P-DMZ-03 | SIEM agent (R-01)                               |
-| 4   | Pass   | TCP     | web01   | siem01      | Wazuh_Enrol | No  | P-DMZ-03 | Agent enrolment (disable after)                 |
+| 4   | Pass   | TCP     | web01   | siem01      | Wazuh_Enrol | No  | P-DMZ-03 | Agent enrolment (disabled 23 Nov 2026)          |
 | 5   | Block  | Any     | DMZ subnets | RFC1918     | Any         | Yes | P-DMZ-01 | Block all other internal traffic, including LAN |
 | 6   | Pass   | TCP     | web01   | Any         | Web_Ports   | No  | P-DMZ-02 | Updates                                         |
 
@@ -125,7 +127,7 @@ Traffic sent by fw01 itself is not filtered by interface rules.
 
 | Source                         | Destination | Proto   | Port         | Policy   | Description                           |
 | ------------------------------ | ----------- | ------- | ------------ | -------- | ------------------------------------- |
-| fw01 (MGMT address 10.10.30.1) | siem01      | UDP     | 514          | P-LOG-01 | Firewall logs to SIEM (remote syslog) |
+| fw01 (MGMT address 10.10.30.1) | siem01      | UDP     | 514          | P-LOG-01 | Firewall logs to SIEM (remote syslog, RFC 5424; received by rsyslog on siem01, see register) |
 | fw01 (UPLINK address)          | Internet    | TCP/UDP | 53, 123, 443 | P-UPL-02 | Upstream DNS, NTP and pfSense updates (only while UPLINK is connected) |
 
 ## 11. Gaps and open items
@@ -135,7 +137,8 @@ Items still open after policy v0.3.
 | Item                                      | Detail                                                                                   | Proposed resolution                                             |
 | ----------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | "Updates only" is not enforceable by port | DMZ rule 6 and MGMT rule 4 allow 80/443 to any external address, not just update servers | Accept for baseline; tighten later with FQDN aliases or a proxy |
-| Wazuh dashboard access                    | P-ADM-03 needs a browser inside MGMT                                                     | SOC workstation VM in MGMT, or a desktop on siem01              |
-| Enrolment rules                           | LAN rule 6 and DMZ rule 4                                                                | Disable after agents enrol (R-01 mitigation)                    |
+| Enrolment rules                           | LAN rule 6 and DMZ rule 4                                                                | Done 23 Nov 2026; re-enable only to enrol a new agent           |
 | DNS while UPLINK is disconnected          | fw01 cannot resolve real internet names, so lookups fail during exercises                | Accept; add DNS on the simulated internet if a scenario needs it |
-| E-01 temporary DNS rule                   | LAN rule 2a                                                                              | Remove when dc01 is promoted                                    |
+| Local DNSSEC validation disabled          | DNS Resolver failed to prime the root trust anchor after the interface changes (SERVFAIL to all clients); resetting the trust anchor did not fix it | Accept for now: forwarders 8.8.8.8 and 1.1.1.1 validate DNSSEC. Revisit later |
+| DNS can bypass dc01 and fw01             | LAN rule 8 lets any LAN host query an internet DNS server directly on port 53 (dc01 root hints already disabled, 23 Nov) | Block outbound 53 except dc01 to fw01 in the exfil hardening phase |
+| LAN agent rules broader than policy      | LAN rules 5 and 6 allow all LAN subnets; P-LAN-03 names only dc01 and ws01 | Tighten to an alias of dc01 and ws01 during hardening |

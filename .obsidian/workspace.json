@@ -11,14 +11,14 @@
             "id": "9759e58640fc2321",
             "type": "leaf",
             "state": {
-              "type": "split-diff-view",
+              "type": "markdown",
               "state": {
-                "aFile": "docs/changelog.md",
-                "bFile": "docs/changelog.md",
-                "aRef": ""
+                "file": "journal/November 26/2026-11-23.md",
+                "mode": "source",
+                "source": false
               },
-              "icon": "diff",
-              "title": "Diff: changelog  (Working Tree)"
+              "icon": "lucide-file",
+              "title": "2026-11-23"
             }
           }
         ]
@@ -202,6 +202,9 @@
   "active": "9759e58640fc2321",
   "lastOpenFiles": [
     "journal/November 26/2026-11-03.md",
+    "journal/November 26/2026-11-23.md",
+    "journal/November 26/2026-11-09.md",
+    "docs/commands/linux-hardening.md",
     "evidence/Pasted image 20261103162542.png",
     "evidence/Pasted image 20261103161142.png",
     "evidence/Pasted image 20261103160736.png",
@@ -216,7 +219,6 @@
     "docs/commands/ssh.md",
     "docs/commands/README.md",
     "docs/commands/powershell.md",
-    "docs/commands/linux-hardening.md",
     "evidence/Screenshot 2026-10-31 230915.png",
     "evidence/Screenshot 2026-10-31 230801.png",
     "evidence/Screenshot 2026-10-31 230701.png",
@@ -238,7 +240,6 @@
     "cloud/oracle/account-hardening.md",
     "cloud/oracle/README.md",
     "cloud/oracle/deployment.md",
-    "cloud/oracle/tailscale.md",
     "cloud/oracle/evidence",
     "cloud/oracle/journal",
     "cloud/oracle/sedJYZBZ1",

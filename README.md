@@ -12,7 +12,7 @@ The scenario: an attacker breaches a public-facing web server in the DMZ, then t
 | --- | --- |
 | Networking | pfSense firewall, network segmentation (DMZ / LAN / management), VPN, firewall policy |
 | Systems | Ubuntu Server, Windows Server Active Directory, Windows 11 domain workstation |
-| Monitoring | Wazuh SIEM, installed and configured manually, log onboarding, detection rules |
+| Monitoring | Wazuh SIEM (installation assistant, then configured by hand), log onboarding, detection rules |
 | Offensive | Scoped penetration test: recon, exploitation, post-exploitation, pivoting |
 | Hardening | ASD Essential Eight, ASD ISM, CIS Benchmarks, before/after validation |
 | Reporting | Penetration test report and project write-up |
