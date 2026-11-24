@@ -6,7 +6,7 @@ This policy defines what network traffic is permitted in the Purple Team Lab and
 
 | Field             | Value                                              |
 | ----------------- | -------------------------------------------------- |
-| Version           | 0.4                                                |
+| Version           | 0.6                                                |
 | Status            | Draft                                              |
 | Enforcement point | pfSense firewall                                   |
 | Related documents | [Firewall Rule Set](firewall-rules.md), [Network Register](network-register.md) |
@@ -17,6 +17,8 @@ This policy defines what network traffic is permitted in the Purple Team Lab and
 | 0.2     | 3 Nov 2026 | Web server published to WAN; full tunnel VPN; added P-MGT-04, P-VPN-06, P-VPN-07; P-LAN-04 limited to the DC |
 | 0.3     | 9 Nov 2026 | WAN redefined as a simulated internet; maintenance uplink added (section 11); E-01 recorded; P-DMZ-04 limited to web01 |
 | 0.4     | 23 Nov 2026 | E-01 closed; Wazuh dashboard reachable from the admin workstation (P-LAN-05 added, P-MGT-01 and P-ADM-03 amended, R-02 accepted); ws01 added to SIEM monitoring (P-LAN-03, P-LOG-03 amended) |
+| 0.5     | 24 Nov 2026 | VPN removed; admin workstation model (P-LAN-06 added, P-ADM-01 and P-ADM-02 rewritten, R-02 extended, P-WAN-03 removed) |
+| 0.6     | 24 Nov 2026 | Staff intranet authenticates to AD: P-DMZ-01 amended, P-DMZ-05 added, RA-01 and R-03 recorded; public DNS published (P-WAN-02 amended, P-WAN-04 added, P-REM-01 amended); intranet LAN only (P-ADM-05 added) |
 
 ## 2. Purpose and scope
 
@@ -25,13 +27,14 @@ The purpose of this policy is to segment the lab network so that each zone can o
 **In scope**
 
 - The pfSense firewall and all of its interfaces
-- The LAN, DMZ, MGMT and VPN zones and every host in them
-- Remote access into the lab
+- The LAN, DMZ and MGMT zones and every host in them
+- Administrative access paths into the lab
 - The simulated internet (WAN) and the firewall's maintenance uplink
 - Administrative access to lab infrastructure
 
 **Out of scope**
 
+- Remote access VPN (removed in v0.5; possible future enhancement)
 - Host-level hardening of individual machines (covered by separate build documents)
 - Deliberate vulnerabilities and attack scenarios, which will be introduced later and recorded as exceptions under section 9
 - The physical host machine and the home network the lab runs on
@@ -40,14 +43,13 @@ This version describes the baseline network: every system working as intended, w
 
 ## 3. Network zones
 
-The lab is divided into five zones, each on its own firewall interface. The firewall also has a maintenance uplink to the real internet, which is not a zone (section 11). Trust level sets how much a zone is allowed to reach, not how important its systems are.
+The lab is divided into four zones, each on its own firewall interface. The firewall also has a maintenance uplink to the real internet, which is not a zone (section 11). Trust level sets how much a zone is allowed to reach, not how important its systems are.
 
 | Zone | Purpose | Key systems | Trust level |
 | ---- | ------- | ----------- | ----------- |
 | LAN | Internal corporate network for staff workstations and identity services | Domain controller (dc01), workstations | Medium |
 | DMZ | Hosts services exposed to less trusted networks | Web server (web01) | Low |
 | MGMT | Security operations and monitoring; treated as the SOC | SIEM (siem01) | High |
-| VPN | Remote access for administration and remote staff | Remote clients (tunnel subnet) | Medium, authenticated |
 | WAN | Simulated internet, treated as the real internet throughout this policy | Attacker (kali) | Untrusted |
 
 ## 4. General principles
@@ -68,11 +70,10 @@ Only the traffic below crosses the firewall in normal operation. Rows are the zo
 
 | From     | Internet             | LAN            | DMZ            | MGMT            | Firewall  |
 | -------- | -------------------- | -------------- | -------------- | --------------- | --------- |
-| **LAN**  | Permit               | n/a            | Web only       | SIEM agent; dashboard from ws01 | DNS, NTP (DC only) |
-| **DMZ**  | Updates only         | Deny           | n/a            | SIEM agent only | DNS, NTP  |
+| **LAN**  | Permit               | n/a            | Web; SSH from ws01 | SIEM agent; dashboard from ws01 | DNS, NTP (DC only) |
+| **DMZ**  | Updates only         | LDAPS from web01 to dc01 only | n/a | SIEM agent only | DNS, NTP  |
 | **MGMT** | Updates only         | Deny           | Deny           | n/a             | DNS, NTP  |
-| **VPN**  | Permit (full tunnel) | Admin services | Admin services | Deny            | Admin GUI |
-| **WAN**  | n/a                  | Deny           | Web only       | Deny            | VPN only  |
+| **WAN**  | n/a                  | Deny           | Web and DNS only | Deny          | Deny      |
 
 Each statement has an ID so firewall rules can reference it.
 
@@ -83,13 +84,15 @@ Each statement has an ID so firewall rules can reference it.
 - **P-LAN-03** The domain controller and workstations (dc01, ws01) may send agent data to siem01.
 - **P-LAN-04** The domain controller may use the firewall for DNS forwarding and time synchronisation. Other LAN hosts use the domain controller for DNS and time.
 - **P-LAN-05** The admin workstation (ws01) may reach the SIEM dashboard on siem01 over HTTPS. No other LAN host may.
+- **P-LAN-06** The admin workstation (ws01) may reach web01 over SSH for administration. No other LAN host may.
 
 **DMZ**
 
-- **P-DMZ-01** The DMZ shall not initiate any connection to the LAN.
+- **P-DMZ-01** The DMZ shall not initiate connections to the LAN, except where a business function requires it and a recorded risk assessment approves it. Each permitted flow is limited to a single host and service and is listed below.
 - **P-DMZ-02** web01 may reach the internet for operating system and package updates only.
 - **P-DMZ-03** web01 may send agent data to siem01. No other DMZ host inherits this permission.
 - **P-DMZ-04** web01 may use the firewall for DNS forwarding and time synchronisation.
+- **P-DMZ-05** web01 may initiate LDAPS (TCP 636) to dc01 so the staff intranet can authenticate staff against Active Directory (RA-01, R-03). No other DMZ to LAN traffic is permitted.
 
 **MGMT**
 
@@ -101,33 +104,24 @@ Each statement has an ID so firewall rules can reference it.
 **WAN**
 
 - **P-WAN-01** No inbound connections from the WAN are permitted except those listed in this section.
-- **P-WAN-02** WAN hosts may access the public web service on web01. No other DMZ service or host is published to the WAN.
-- **P-WAN-03** WAN hosts may connect to the firewall's VPN service.
+- **P-WAN-02** WAN hosts may access the public web service on web01. No other DMZ service or host is published to the WAN, except public DNS (P-WAN-04).
+- **P-WAN-04** WAN hosts may query the public DNS service on web01 (TCP/UDP 53) for the dundermifflin.test zone. Recursion and zone transfers are disabled. (P-WAN-03 is retired and not reused.)
 
 ## 6. Remote access
 
-The VPN is the only way into the lab from outside. A single VPN service is used in this version.
+There is no remote access into the lab in this version. The VPN was removed in v0.5: a VPN client would need another VM the host cannot run, using the attacker VM as an admin client would blur attacker and admin activity in the logs, and no attack scenario uses it.
 
-- **P-VPN-01** All remote access to any internal zone shall be made through the VPN. The only service published directly to the WAN is the public web service on web01 (P-WAN-02).
-- **P-VPN-02** VPN users must authenticate before receiving a tunnel address.
-- **P-VPN-03** VPN clients are placed in their own tunnel subnet and are subject to firewall rules like any other zone.
-- **P-VPN-04** VPN clients may reach administrative services on LAN and DMZ hosts.
-- **P-VPN-05** VPN clients shall not reach the MGMT zone (see section 7).
-- **P-VPN-06** VPN clients may use the domain controller for DNS.
-- **P-VPN-07** The VPN operates as a full tunnel. All client traffic, including internet access, passes through the firewall and is subject to this policy.
-
-**Open questions**
-
-- When remote staff are added, should they move to a separate VPN with LAN-only access, leaving the current VPN for administrators?
+- **P-REM-01** No internal service is reachable from the WAN except the public web and DNS services on web01 (P-WAN-02, P-WAN-04).
 
 ## 7. Administrative access
 
 Administrative interfaces are only reachable from the places listed here.
 
-- **P-ADM-01** The firewall's web management interface shall be reachable only from the VPN. The default LAN anti-lockout permission is removed once VPN administration is confirmed working.
-- **P-ADM-02** Administrative services on LAN and DMZ hosts (remote desktop, SSH) shall be reachable only from the VPN.
+- **P-ADM-01** The firewall's web management interface shall be reachable only from the admin workstation (ws01). The default LAN anti-lockout rule is replaced by a rule for ws01 only.
+- **P-ADM-02** Administrative services on DMZ hosts (SSH to web01) shall be reachable only from the admin workstation (ws01) (P-LAN-06). LAN hosts are administered from within the LAN.
 - **P-ADM-03** siem01 is administered from its console within the MGMT zone, equivalent to physical access inside a security operations centre. The Wazuh dashboard is reachable over HTTPS from the admin workstation (ws01) only (P-LAN-05). There is no other remote path to the SIEM.
 - **P-ADM-04** Administrative services shall not be reachable from the WAN under any circumstances.
+- **P-ADM-05** The staff intranet on web01 is an administrative service. It is reachable from the LAN only and its name is not published in public DNS.
 
 ## 8. Logging and monitoring
 
@@ -147,7 +141,16 @@ Any traffic outside this policy needs a recorded exception before a rule is crea
 | ID   | Risk                                                                                       | Reason accepted                | Mitigation                                                     |
 | ---- | ------------------------------------------------------------------------------------------ | ------------------------------ | -------------------------------------------------------------- |
 | R-01 | web01 can reach siem01 over the agent channel, so a compromised web01 has a path into MGMT | Monitoring the DMZ requires it | Rule limited to web01 only; agent enrolment closed after setup |
-| R-02 | ws01 is both a user workstation and the admin workstation, so a compromised ws01 can reach the SIEM dashboard and agent ports | No RAM for a separate SOC workstation | HTTPS only, dashboard login required, rule limited to ws01 and logged |
+| R-02 | ws01 is both a user workstation and the admin workstation, so a compromised ws01 can reach the SIEM dashboard, agent ports and web01 over SSH | No RAM for a separate SOC workstation | HTTPS only, dashboard login required, rule limited to ws01 and logged; web01 SSH key-only with no root login |
+| R-03 | web01 stores the svc-portal AD credential and can reach dc01 on LDAPS, so a compromised web01 gives an attacker a valid domain account and a path into the LAN | The intranet needs to authenticate staff against AD (RA-01) | Rule limited to web01 to dc01 on 636 and logged; svc-portal is a plain Domain User, not delegatable; credential readable by admin_svc only; intranet process restricted to dc01 by systemd |
+
+**Risk assessments**
+
+Required by P-DMZ-01 before any DMZ to LAN flow is permitted.
+
+| ID | Flow | Need | Options considered | Decision |
+| -- | ---- | ---- | ------------------ | -------- |
+| RA-01 | web01 to dc01, LDAPS (TCP 636) | The staff intranet authenticates Dunder Mifflin staff with their AD accounts, limited to SG-Intranet-Staff and SG-Intranet-Admins | Bind as the user (no stored credential) or a service account (svc-portal) | Service account, the common enterprise pattern. LDAPS only (plain LDAP 389 stays blocked), certificate from the domain CA. Residual risk accepted as R-03 |
 
 **Exception process**
 

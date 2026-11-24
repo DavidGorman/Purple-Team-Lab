@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "journal/November 26/2026-11-23.md",
+                "file": "docs/commands/ssh.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "2026-11-23"
+              "title": "ssh"
             }
           }
         ]
@@ -201,24 +201,25 @@
   },
   "active": "9759e58640fc2321",
   "lastOpenFiles": [
-    "journal/November 26/2026-11-03.md",
+    "docs/commands/web-server.md",
+    "docs/commands/ssh.md",
+    "docs/commands/README.md",
+    "docs/commands/powershell.md",
+    "docs/commands/linux-hardening.md",
+    "docs/changelog.md",
+    "docs/firewall-rules.md",
+    "docs/network-register.md",
+    "docs/network-security-policy.md",
+    "secrets/Research/PHP2Shell.md",
     "journal/November 26/2026-11-23.md",
     "journal/November 26/2026-11-09.md",
-    "docs/commands/linux-hardening.md",
+    "journal/November 26/2026-11-03.md",
     "evidence/Pasted image 20261103162542.png",
     "evidence/Pasted image 20261103161142.png",
     "evidence/Pasted image 20261103160736.png",
     "evidence/Screenshot 2026-10-31 231006.png",
     "journal/November 26",
-    "docs/network-register.md",
-    "docs/network-security-policy.md",
-    "docs/firewall-rules.md",
     "docs/references.md",
-    "docs/changelog.md",
-    "docs/commands/web-server.md",
-    "docs/commands/ssh.md",
-    "docs/commands/README.md",
-    "docs/commands/powershell.md",
     "evidence/Screenshot 2026-10-31 230915.png",
     "evidence/Screenshot 2026-10-31 230801.png",
     "evidence/Screenshot 2026-10-31 230701.png",
@@ -226,7 +227,6 @@
     "evidence/Screenshot 2026-10-31 225541.png",
     "evidence/Screenshot 2026-10-31 225445.png",
     "journal/October 26/2026-10-25.md",
-    "secrets/Research/PHP2Shell.md",
     "secrets/oracle-values.md",
     "secrets/Research",
     "README.md",

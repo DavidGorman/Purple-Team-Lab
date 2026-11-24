@@ -10,7 +10,7 @@ The scenario: an attacker breaches a public-facing web server in the DMZ, then t
 
 | Area | What this project covers |
 | --- | --- |
-| Networking | pfSense firewall, network segmentation (DMZ / LAN / management), VPN, firewall policy |
+| Networking | pfSense firewall, network segmentation (DMZ / LAN / management), admin workstation model, firewall policy |
 | Systems | Ubuntu Server, Windows Server Active Directory, Windows 11 domain workstation |
 | Monitoring | Wazuh SIEM (installation assistant, then configured by hand), log onboarding, detection rules |
 | Offensive | Scoped penetration test: recon, exploitation, post-exploitation, pivoting |

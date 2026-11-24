@@ -8,7 +8,6 @@ WAN is a simulated internet and is treated as real (policy P-UPL-01). In pfSense
 | DMZ    | 10.10.10.0/24                             | em2, 10.10.10.1                                | web01 10.10.10.10                              |
 | LAN    | 10.10.20.0/24                             | em1, 10.10.20.1                                | dc01 10.10.20.10, ws01 10.10.20.50 (DHCP static mapping) |
 | MGMT   | 10.10.30.0/24                             | em3, 10.10.30.1                                | siem01 10.10.30.10                             |
-| VPN    | 10.10.40.0/24 (OpenVPN tunnel)            | 10.10.40.1                                     | Remote clients                                 |
 | UPLINK | 192.168.1.0/24 (VMnet8 NAT), maintenance only | em0 "UPLINK", 192.168.1.10, gateway 192.168.1.2 | None                                           |
 
 ## 2. Aliases
@@ -25,7 +24,7 @@ Rules refer to these aliases by name.
 | Web_Ports   | Port    | 80, 443                                   | HTTP and HTTPS                      |
 | Wazuh_Agent | Port    | 1514                                      | Agent event traffic                 |
 | Wazuh_Enrol | Port    | 1515                                      | Agent enrolment (temporary)         |
-| Win_Admin   | Port    | 3389, 5985, 5986                          | RDP and PowerShell remoting (WinRM) |
+| LDAPS       | Port    | 636                                       | LDAP over TLS to dc01 (planned)     |
 
 Built-in names also used: _INTERNET address_, _LAN address_, _DMZ address_, _MGMT address_ (fw01's own IP on that interface) and _LAN subnets_, _DMZ subnets_, _MGMT subnets_ (the whole subnet).
 
@@ -35,7 +34,7 @@ Non-default settings the rule set depends on.
 
 | Setting                        | Value                                      | Reason                                                              |
 | ------------------------------ | ------------------------------------------ | ------------------------------------------------------------------- |
-| INTERNET IPv4                  | Static 203.0.113.1/24, no gateway          | Simulated internet; fixed target for the port forward and VPN       |
+| INTERNET IPv4                  | Static 203.0.113.1/24, no gateway          | Simulated internet; fixed target for the port forward       |
 | INTERNET: block private networks | On                                         | Private addresses never arrive from a real internet                 |
 | INTERNET: block bogon networks | Off                                        | 203.0.113.0/24 is a documentation range, which pfSense lists as bogon |
 | UPLINK IPv4                    | Static 192.168.1.10/24, gateway 192.168.1.2 | Real internet for maintenance                                       |
@@ -43,7 +42,7 @@ Non-default settings the rule set depends on.
 | UPLINK VMware adapter          | Disconnected by default                    | P-UPL-02, P-UPL-04                                                  |
 | Default gateway                | UPLINK                                     | INTERNET has no upstream                                            |
 | LAN default allow rules        | Disabled, kept for rollback                | Replaced by section 6                                               |
-| Anti-lockout rule              | Disabled once VPN admin works              | P-ADM-01                                                            |
+| Anti-lockout rule              | To be replaced by a ws01-only GUI rule     | P-ADM-01 (open item, section 11)                                    |
 | Default block rule logging     | On                                         | P-LOG-02                                                            |
 | DNS Resolver: DNSSEC           | Off (forwarding mode to 8.8.8.8, 1.1.1.1)  | See section 11                                                      |
 | IPv6                           | Not used; no IPv6 pass rules               | Reduces attack surface                                              |
@@ -53,8 +52,9 @@ Non-default settings the rule set depends on.
 | Type           | Interface | Protocol | Original destination / source                   | Port      | Translated to     | Policy   |
 | -------------- | --------- | -------- | ----------------------------------------------- | --------- | ----------------- | -------- |
 | Port forward   | INTERNET  | TCP      | Destination: INTERNET address                        | Web_Ports | web01 : Web_Ports | P-WAN-02 |
+| Port forward (planned) | INTERNET | TCP/UDP | Destination: INTERNET address               | 53        | web01 : 53        | P-WAN-04 |
 | NAT reflection | All       | n/a      | Mode: Pure NAT                                  | n/a       | n/a               | P-LAN-02 |
-| Outbound NAT   | INTERNET  | Any      | Source: 10.10.0.0/16 (all internal and VPN)     | Any       | INTERNET address       | P-UPL-01 |
+| Outbound NAT   | INTERNET  | Any      | Source: 10.10.0.0/16 (all internal)             | Any       | INTERNET address       | P-UPL-01 |
 | Outbound NAT   | UPLINK    | Any      | Automatic                                       | Any       | UPLINK address    | P-UPL-02 |
 
 Outbound NAT mode is Hybrid. Automatic outbound NAT only covers interfaces with a gateway, so INTERNET needs the manual rule; with it, traffic to the simulated internet appears from 203.0.113.1, as it would on a real connection. Port forwards are applied before filter rules, so reflected LAN traffic is matched by LAN rule 4 against web01, not the INTERNET address.
@@ -66,7 +66,7 @@ Rules are listed in evaluation order; first match wins. Anything unmatched hits 
 | #   | Action | Proto | Source | Destination | Port      | Log | Policy   | Description                       |
 | --- | ------ | ----- | ------ | ----------- | --------- | --- | -------- | --------------------------------- |
 | 1   | Pass   | TCP   | Any    | web01       | Web_Ports | Yes | P-WAN-02 | Public web service (port forward) |
-| 2   | Pass   | UDP   | Any    | INTERNET address | 1194      | Yes | P-WAN-03 | OpenVPN                           |
+| 2   | Pass   | TCP/UDP | Any  | web01       | 53        | Yes | P-WAN-04 | Public DNS (port forward). Planned, not yet on fw01 |
 
 UPLINK has no pass rules, so the default deny blocks all inbound traffic (P-UPL-03).
 
@@ -83,6 +83,7 @@ Rule 7 blocks all internal destinations, so rule 8 only reaches the internet. LA
 | 5   | Pass   | TCP     | LAN subnets | siem01      | Wazuh_Agent | No  | P-LAN-03 | SIEM agent                               |
 | 6   | Pass   | TCP     | LAN subnets | siem01      | Wazuh_Enrol | No  | P-LAN-03 | Agent enrolment (disabled 23 Nov 2026)   |
 | 6a  | Pass   | TCP     | ws01        | siem01      | 443         | Yes | P-LAN-05 | Wazuh dashboard from admin workstation   |
+| 6b  | Pass   | TCP     | ws01        | web01       | 22          | Yes | P-LAN-06 | SSH to web01 from admin workstation      |
 | 7   | Block  | Any     | LAN subnets | RFC1918     | Any         | Yes | P-LAN-01 | Block all other internal traffic         |
 | 8   | Pass   | Any     | LAN subnets | Any         | Any         | No  | P-LAN-01 | Internet access                          |
 
@@ -94,6 +95,7 @@ Rule 7 blocks all internal destinations, so rule 8 only reaches the internet. LA
 | 2   | Pass   | UDP     | web01   | DMZ address | 123         | No  | P-DMZ-04 | NTP                                             |
 | 3   | Pass   | TCP     | web01   | siem01      | Wazuh_Agent | No  | P-DMZ-03 | SIEM agent (R-01)                               |
 | 4   | Pass   | TCP     | web01   | siem01      | Wazuh_Enrol | No  | P-DMZ-03 | Agent enrolment (disabled 23 Nov 2026)          |
+| 4a  | Pass   | TCP     | web01   | dc01        | LDAPS       | Yes | P-DMZ-05 | web01 intranet to dc01 LDAPS (R-03). Planned, not yet on fw01 |
 | 5   | Block  | Any     | DMZ subnets | RFC1918     | Any         | Yes | P-DMZ-01 | Block all other internal traffic, including LAN |
 | 6   | Pass   | TCP     | web01   | Any         | Web_Ports   | No  | P-DMZ-02 | Updates                                         |
 
@@ -110,16 +112,7 @@ Inbound agent traffic is permitted on the LAN and DMZ interfaces, where it enter
 
 ## 9. OpenVPN rules
 
-VPN clients come from 10.10.40.0/24. The VPN is full tunnel: all client traffic, including internet, passes through fw01. Automatic outbound NAT covers the tunnel subnet. Rule 5 blocks all internal destinations, so rule 6 only reaches the internet.
-
-| #   | Action | Proto   | Source        | Destination   | Port      | Log | Policy   | Description                                      |
-| --- | ------ | ------- | ------------- | ------------- | --------- | --- | -------- | ------------------------------------------------ |
-| 1   | Pass   | TCP     | 10.10.40.0/24 | This Firewall | 443       | Yes | P-ADM-01 | pfSense web GUI                                  |
-| 2   | Pass   | TCP     | 10.10.40.0/24 | dc01          | Win_Admin | Yes | P-ADM-02 | RDP and PowerShell remoting to DC                |
-| 3   | Pass   | TCP     | 10.10.40.0/24 | web01         | 22        | Yes | P-ADM-02 | SSH to web server                                |
-| 4   | Pass   | TCP/UDP | 10.10.40.0/24 | dc01          | 53        | No  | P-VPN-06 | DNS for VPN clients (internal and internet)      |
-| 5   | Block  | Any     | 10.10.40.0/24 | RFC1918       | Any       | Yes | P-VPN-05 | Block all other internal traffic, including MGMT |
-| 6   | Pass   | Any     | 10.10.40.0/24 | Any           | Any       | No  | P-VPN-07 | Internet access through the tunnel               |
+Removed in policy v0.5: there is no VPN. Delete any leftover OpenVPN server, rules and the unused `Win_Admin` alias from fw01.
 
 ## 10. Firewall-originated traffic
 
@@ -142,3 +135,5 @@ Items still open after policy v0.3.
 | Local DNSSEC validation disabled          | DNS Resolver failed to prime the root trust anchor after the interface changes (SERVFAIL to all clients); resetting the trust anchor did not fix it | Accept for now: forwarders 8.8.8.8 and 1.1.1.1 validate DNSSEC. Revisit later |
 | DNS can bypass dc01 and fw01             | LAN rule 8 lets any LAN host query an internet DNS server directly on port 53 (dc01 root hints already disabled, 23 Nov) | Block outbound 53 except dc01 to fw01 in the exfil hardening phase |
 | LAN agent rules broader than policy      | LAN rules 5 and 6 allow all LAN subnets; P-LAN-03 names only dc01 and ws01 | Tighten to an alias of dc01 and ws01 during hardening |
+| Anti-lockout rule still allows all of LAN | The default rule lets any LAN host reach the firewall GUI; P-ADM-01 says ws01 only | Add a ws01-only GUI rule, test it, then disable anti-lockout |
+| Policy v0.6 rules not yet on fw01 | LDAPS alias, DMZ rule 4a and the public DNS port forward with INTERNET rule 2 | Add, then test: web01 to dc01 636 succeeds while 389, 445 and 88 time out; kali resolves www.dundermifflin.test via 203.0.113.1 and AXFR fails |
